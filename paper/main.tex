@@ -1,0 +1,321 @@
+% =====================================================================
+% CPE202 Track 3 - IEEE-style conference paper (two-column)
+% Built with the standard "article" class, formatted to match IEEE conference layout
+% (US Letter, Times 10 pt, 0.625 in side margins, 0.25 in column gap).
+%
+% HOW TO USE
+%  1. Every RED bold item in [brackets] is a placeholder: replace it with YOUR real data.
+%  2. Plots: run plot_results.py, copy results/plots/fig_delay.png, fig_area.png,
+%     fig_adp.png into paper/figures/ and re-compile. Placeholder boxes disappear.
+%  3. Compile:  pdflatex main.tex  (twice).  Works on Overleaf as well.
+%  4. If your instructor requires the official Word template, copy the text section by
+%     section into it; this file is the content + structure.
+% =====================================================================
+\documentclass[10pt,twocolumn,letterpaper]{article}
+\usepackage[letterpaper,top=0.75in,bottom=1in,left=0.625in,right=0.625in,columnsep=0.25in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{cite}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[colorlinks=true,urlcolor=blue!60!black,citecolor=black,linkcolor=black]{hyperref}
+\usepackage{url}
+\urlstyle{same}
+\def\UrlBreaks{\do\/\do\-\do\_\do\.\do\=\do\?\do\&\do\~}
+
+% ---------- IEEE-like spacing and headings ----------
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{2em}
+\pagestyle{empty}
+\renewcommand{\thesection}{\Roman{section}}
+\renewcommand{\thesubsection}{\Alph{subsection}}
+\titleformat{\section}{\centering\footnotesize}{\thesection.}{0.6em}{\MakeUppercase}
+\titleformat{\subsection}{\normalfont\small\itshape}{\thesubsection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\captionsetup[table]{font=footnotesize,labelsep=newline,textfont=sc,labelfont=sc,skip=3pt}
+\captionsetup[figure]{font=footnotesize,labelsep=period,skip=3pt}
+\renewcommand{\tablename}{Table}
+\renewcommand{\figurename}{Fig.}
+\renewcommand{\thetable}{\Roman{table}}
+
+% ---------- placeholders ----------
+\newcommand{\TBD}[1]{\textcolor{red}{\textbf{[#1]}}}
+\newcommand{\na}{\textcolor{red}{\textbf{--}}}
+\newcommand{\figplot}[2]{%
+  \IfFileExists{figures/#1.png}{\includegraphics[width=\columnwidth]{figures/#1.png}}{%
+  \fbox{\parbox[c][#2][c]{\dimexpr\columnwidth-2\fboxsep-2\fboxrule\relax}{\centering\footnotesize\textcolor{red}{\textbf{[Plot \texttt{\detokenize{#1}.png} appears here after running plot\_results.py]}}}}}}
+
+% ---------- tikz styles ----------
+\tikzset{
+  blk/.style={draw,rectangle,minimum height=5.5mm,inner sep=1.5pt,font=\scriptsize,align=center},
+  arr/.style={-{Stealth[length=1.6mm]},line width=0.4pt},
+  lab/.style={font=\tiny}
+}
+
+\begin{document}
+
+% ---------------- Title block ----------------
+\twocolumn[{%
+\begin{center}
+{\fontsize{22}{26}\selectfont Delay--Area Trade-offs of Ripple-Carry, Carry-Lookahead, and Carry-Select Adders Across Operand Widths on an FPGA\par}
+\vspace{10pt}
+{\large Mohamed Galal}\\[1pt]
+{\small\itshape Dept.\ of Computer Engineering}\\
+{\small\itshape Egyptian Russian University}\\
+{\small Egypt}\\
+{\small 241359@eru.edu.eg}
+\end{center}
+\vspace{6pt}
+}]
+
+\noindent{\bfseries\fontsize{9}{10.8}\selectfont
+\textit{Abstract}---Carry propagation in binary adders sets a lower bound on the clock cycle time of the arithmetic logic unit (ALU) and therefore on processor performance. This paper compares three classic adder architectures---ripple-carry (RCA), carry-lookahead built from 4-bit blocks (CLA), and carry-select (CSELA)---against the adder inferred by the FPGA toolchain (PLUS) at operand widths of 8, 16, 32, and 64 bits. All designs were written in parameterized Verilog, verified in ModelSim by exhaustive (8-bit) and random (wider) testing, and synthesized with Quartus Prime 25.1 Lite for a Cyclone~V 5CGXFC7C7F23C8 device. Minimum clock period and adaptive-logic-module (ALM) count were recorded as the mean of three fitter seeds. At 64 bits, the CLA reduced the minimum clock period from 13.92 ns to 12.90 ns (7.3\%) relative to RCA with 12.0\% more ALMs; at smaller widths differences were within seed variation or favored RCA, and carry-select gave no improvement. The adder inferred from the \texttt{+} operator was 2.7 times faster than the best hand-written design at 64 bits with 34\% fewer ALMs. On this FPGA, hand-written lookahead or select structures give at most a small delay gain at large widths, whereas the tool-inferred adder dominates in delay and area.\par}
+\vspace{4pt}
+\noindent{\bfseries\fontsize{9}{10.8}\selectfont
+\textit{Index Terms}---Computer architecture, arithmetic logic unit, ripple-carry adder, carry-lookahead adder, carry-select adder, critical-path delay, FPGA, Verilog.\par}
+
+% ---------------- I. Introduction ----------------
+\section{Introduction}
+The execution time of a program is determined by three factors,
+\begin{equation}
+T_{\text{exec}} = IC \times CPI \times T_{\text{clk}},
+\label{eq:perf}
+\end{equation}
+where $IC$ is the dynamic instruction count, $CPI$ the average number of cycles per instruction, and $T_{\text{clk}}$ the clock cycle time~\cite{patterson}. Hardware designers must balance instruction-level parallelism, memory latency, and circuit complexity so that no single structure stretches $T_{\text{clk}}$~\cite{patterson,harris}. The integer adder is one such structure: it sits in the ALU, and the same addition hardware is also used for address generation and branch-target computation, so a slow adder can lengthen the cycle time of the whole datapath.
+
+The simplest adder, the ripple-carry adder, passes a carry through every bit position, so its delay grows with the operand width. Carry-lookahead logic~\cite{weinberger}, carry-select organization~\cite{bedrij}, and parallel-prefix networks~\cite{brentkung,koggestone} shorten the carry path by computing carries in parallel or speculatively. These techniques were mostly analyzed for custom or standard-cell circuits. On an FPGA, logic is implemented in look-up tables (LUTs) and the device offers dedicated carry logic, so the conclusions drawn for gate-level circuits do not automatically carry over.
+
+\textit{Hypothesis.} Lookahead and select structures reduce the critical-path delay of a ripple-carry adder as the operand width grows, at the cost of additional logic, and there is a width beyond which this area cost is justified by the delay reduction.
+
+The contributions of this paper are: (1) verified, parameterized Verilog models of RCA, CLA, and CSELA together with a vendor-inferred baseline; (2) a measurement of minimum clock period and ALM count across four operand widths with three placement seeds per point; and (3) a quantified delay-versus-area comparison, including the effect of the FPGA carry chain on the conclusions.
+
+% ---------------- II. Background ----------------
+\section{Background and Related Work}
+\subsection{Carry Propagation}
+For operands $a$ and $b$ and carry-in $c_0$, each bit position $i$ defines a generate and a propagate signal,
+\begin{equation}
+g_i = a_i b_i, \qquad p_i = a_i \oplus b_i,
+\label{eq:gp}
+\end{equation}
+from which the carry and sum bits follow~\cite{harris}:
+\begin{equation}
+c_{i+1} = g_i + p_i c_i, \qquad s_i = p_i \oplus c_i .
+\label{eq:carry}
+\end{equation}
+In a ripple-carry adder, (\ref{eq:carry}) is evaluated serially, so to a first approximation the delay is
+\begin{equation}
+T_{\text{RCA}} \approx t_{gp} + (N-1)\,t_{c} + t_{s},
+\label{eq:rca}
+\end{equation}
+where $t_{gp}$, $t_{c}$, and $t_{s}$ are the delays of the generate/propagate, carry, and sum stages. Equation (\ref{eq:rca}) predicts linear growth with the width $N$.
+
+\subsection{Carry-Lookahead Adders}
+Weinberger and Smith~\cite{weinberger} showed that carries can be computed directly from $g_i$, $p_i$, and $c_0$. For a 4-bit block,
+\begin{equation}
+c_4 = g_3 + p_3 g_2 + p_3 p_2 g_1 + p_3 p_2 p_1 g_0 + p_3 p_2 p_1 p_0 c_0 ,
+\label{eq:cla4}
+\end{equation}
+which defines the block generate $G = g_3 + p_3 g_2 + p_3 p_2 g_1 + p_3 p_2 p_1 g_0$ and block propagate $P = p_3 p_2 p_1 p_0$, so that $c_4 = G + P c_0$. The number of product terms and the gate fan-in grow with the lookahead width, which is why practical designs limit the block size and add further levels of lookahead~\cite{wested}.
+
+\subsection{Carry-Select Adders}
+Bedrij~\cite{bedrij} proposed computing each block twice, once assuming a carry-in of 0 and once of 1, and then selecting the correct result with multiplexers once the real carry arrives. The price is roughly duplicated block hardware. With suitably chosen block sizes the delay can grow more slowly than linearly with $N$~\cite{parhami}.
+
+\subsection{Parallel-Prefix Adders and Related Studies}
+Kogge and Stone~\cite{koggestone} introduced recursive doubling, which yields carries in $\lceil\log_2 N\rceil$ stages. Brent and Kung~\cite{brentkung} gave a regular parallel-prefix layout with $O(\log N)$ time and fewer cells. Zimmermann~\cite{zimmermann} surveys and compares ripple-carry, carry-skip, carry-select, carry-lookahead, and prefix adders for cell-based VLSI. Prefix adders are outside the scope of this study; we restrict the comparison to RCA, CLA, and CSELA and use the toolchain-inferred adder as a reference.
+
+% ---------------- III. Methodology ----------------
+\section{Architectural Design and Methodology}
+\subsection{Hardware and Simulation Environment}
+All designs were written in Verilog-2001. Functional simulation used ModelSim 10.1b. Synthesis, place-and-route, and static timing analysis used Quartus Prime 25.1std.0 Build~1129 Lite Edition targeting the Cyclone~V 5CGXFC7C7F23C8. A single clock was constrained at 1.0~ns, deliberately tighter than any of the adders can meet, so that the fitter optimizes timing to its limit for every design. The minimum clock period was computed as $T_{\min}=1.0\,\text{ns}-\text{WNS}$, where WNS is the worst setup slack over the two slow-corner models of the Timing Analyzer (1100~mV at 85\,$^{\circ}$C and at 0\,$^{\circ}$C). The same device, constraint, and settings were used for every run. Source code, testbenches, and scripts are available from the author on request.
+
+\subsection{Datapath and Control Organization}
+Four adder architectures were implemented as modules parameterized by the width $N$ (Fig.~\ref{fig:arch}).
+\begin{itemize}\setlength{\itemsep}{0pt}\setlength{\topsep}{2pt}
+\item \textbf{RCA:} $N$ cascaded full adders implementing (\ref{eq:carry}).
+\item \textbf{CLA:} 4-bit lookahead blocks (\ref{eq:cla4}); the block carries are combined as $C_{k+1}=G_k+P_kC_k$, so the carries ripple between blocks.
+\item \textbf{CSELA:} 8-bit blocks (4-bit for $N=8$). The first block is a ripple-carry adder; every other block is duplicated for carry-in 0 and 1 and a multiplexer selects the result.
+\item \textbf{PLUS:} the expression \texttt{a + b + cin}, which the toolchain maps to its own adder implementation (normally the dedicated carry chain).
+\end{itemize}
+
+\subsection{Workloads and Evaluation Metrics}
+The studied variable is the operand width $N\in\{8,16,32,64\}$. Each adder was measured inside a wrapper that registers all inputs and outputs (Fig.~\ref{fig:arch}a), so the critical path is the adder itself rather than the I/O. The recorded metrics were: the minimum clock period $T_{\min}$ defined above (and the corresponding $f_{\max}=1/T_{\min}$); the number of adaptive logic modules (ALMs) reported by the fitter; and the delay--area product
+\begin{equation}
+\text{DAP} = T_{\min} \times \text{ALMs}.
+\label{eq:dap}
+\end{equation}
+Each configuration was compiled with three different fitter seeds, and the mean is reported to reduce the influence of placement variation.
+
+\subsection{Verification}
+Each design had to match a reference model computing $a+b+c_{in}$ before it was synthesized. The 8-bit adders were tested exhaustively ($2^{17}$ input combinations). The 16-, 32-, and 64-bit adders were tested with four corner cases (all zeros, all ones with carry-in, maximum plus one, and a full-length carry chain) and 100{,}000 random vectors.
+
+% ---------------- figure 1 (wide) ----------------
+\begin{figure*}[t]
+\centering
+% (a) measurement wrapper
+\begin{minipage}[t]{0.30\textwidth}\centering
+\begin{tikzpicture}[node distance=3.2mm]
+\node[blk,minimum width=11mm] (in) {$a,b,c_{in}$};
+\node[blk,right=of in,minimum width=9mm] (r1) {Input\\regs};
+\node[blk,right=of r1,minimum width=15mm] (dut) {Adder under\\test ($N$ bit)};
+\node[blk,right=of dut,minimum width=9mm] (r2) {Output\\regs};
+\draw[arr] (in)--(r1); \draw[arr] (r1)--(dut); \draw[arr] (dut)--(r2);
+\node[blk,below=4mm of dut,minimum width=8mm] (clk) {clk};
+\draw[arr] (clk.north west)-|(r1.south); \draw[arr] (clk.north east)-|(r2.south);
+\node[lab,above=0.5mm of dut] {combinational path measured};
+\end{tikzpicture}\\[2pt]
+{\footnotesize (a) Measurement wrapper}
+\end{minipage}\hfill
+% (b) CLA with ripple between blocks
+\begin{minipage}[t]{0.33\textwidth}\centering
+\begin{tikzpicture}[node distance=4mm]
+\node[blk,minimum width=11mm] (b0) {4-bit CLA\\$k{=}0$};
+\node[blk,right=of b0,minimum width=11mm] (b1) {4-bit CLA\\$k{=}1$};
+\node[right=3mm of b1,font=\scriptsize] (dots) {$\cdots$};
+\node[blk,right=3mm of dots,minimum width=11mm] (bk) {4-bit CLA\\$k{=}N/4{-}1$};
+\draw[arr] (b0)--node[above,lab]{$C_1$}(b1);
+\draw[arr] (b1)--(dots); \draw[arr] (dots)--(bk);
+\draw[arr] ($(b0.west)+(-4mm,0)$)--node[above,lab,pos=0.3]{$c_{in}$}(b0.west);
+\draw[arr] (bk.east)--++(4mm,0) node[right,lab]{$c_{out}$};
+\node[lab,below=2.5mm of b1,align=center] {each block outputs $G_k,P_k$ and 4 sum bits;\\$C_{k+1}=G_k+P_kC_k$};
+\end{tikzpicture}\\[2pt]
+{\footnotesize (b) CLA: lookahead inside blocks, ripple between blocks}
+\end{minipage}\hfill
+% (c) Carry-select block
+\begin{minipage}[t]{0.33\textwidth}\centering
+\begin{tikzpicture}[node distance=3mm]
+\node[blk,minimum width=10mm] (f) {RCA\\block 0};
+\node[blk,minimum width=10mm,above right=0.5mm and 7mm of f] (r0) {RCA\\$c_{in}{=}0$};
+\node[blk,minimum width=10mm,below right=0.5mm and 7mm of f] (r1) {RCA\\$c_{in}{=}1$};
+\node[blk,minimum width=7mm,right=7mm of f,xshift=14mm] (mux) {MUX};
+\draw[arr] (r0.east)-|([xshift=-1.5mm]mux.north west); \draw[arr] (r1.east)-|([xshift=-1.5mm]mux.south west);
+\draw[arr] (f.east)--node[above,lab,pos=0.35]{$C_1$}(mux.west);
+\draw[arr] (mux.east)--++(4mm,0) node[right,lab]{$C_2$, sum};
+\draw[arr] ($(f.west)+(-4mm,0)$)--node[above,lab,pos=0.3]{$c_{in}$}(f.west);
+\node[lab,below=1mm of r1] {block 1 shown; $C_1$ selects the sum};
+\end{tikzpicture}\\[2pt]
+{\footnotesize (c) CSELA: duplicated blocks and select multiplexer}
+\end{minipage}
+\caption{Measurement setup and adder architectures. (a) Registers around the adder make the adder the critical path. (b) CLA built from 4-bit lookahead blocks. (c) Carry-select organization.}
+\label{fig:arch}
+\end{figure*}
+
+% ---------------- IV. Results ----------------
+\section{Experimental Results and Discussion}
+Table~\ref{tab:cfg} lists the experimental configuration and Table~\ref{tab:res} the measured results. Figs.~\ref{fig:delay}--\ref{fig:dap} plot the trends.
+
+\begin{table}[t]
+\centering
+\caption{Architectural Configuration Parameters}
+\label{tab:cfg}
+\footnotesize
+\begin{tabular}{@{}p{0.34\columnwidth}p{0.58\columnwidth}@{}}
+\toprule
+Parameter & Evaluated values\\
+\midrule
+Operand width $N$ & 8, 16, 32, 64 bits\\
+Architectures & RCA, CLA (4-bit blocks), CSELA (8-bit blocks), PLUS\\
+FPGA device & Cyclone~V 5CGXFC7C7F23C8\\
+Tools & ModelSim 10.1b; Quartus Prime 25.1std.0 Lite\\
+Clock constraint & 1.0 ns (deliberately unachievable), registered I/O\\
+Timing model & Slow 1100~mV, 85\,$^{\circ}$C and 0\,$^{\circ}$C (worst slack)\\
+Fitter seeds & 3 per configuration (mean reported)\\
+Verification & exhaustive (8-bit); 100{,}000 random + 4 corner vectors (wider)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\caption{Measured Minimum Clock Period and ALM Count (mean of three fitter seeds; seed ranges are given in the text)}
+\label{tab:res}
+\footnotesize
+\begin{tabular}{@{}l cccc cccc@{}}
+\toprule
+ & \multicolumn{4}{c}{$T_{\min}$ (ns)} & \multicolumn{4}{c}{ALMs}\\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+Architecture & $N{=}8$ & $N{=}16$ & $N{=}32$ & $N{=}64$ & $N{=}8$ & $N{=}16$ & $N{=}32$ & $N{=}64$\\
+\midrule
+% TABLE_II_ROWS_START
+RCA   & 2.93 & 4.29 & 7.06 & 13.92 & 9.0 & 19.0 & 41.3 & 83.0 \\
+CLA   & 3.23 & 4.46 & 6.93 & 12.90 & 9.0 & 19.3 & 43.3 & 93.0 \\
+CSELA & 2.90 & 4.50 & 6.93 & 13.99 & 9.0 & 19.7 & 42.0 & 83.0 \\
+PLUS  & 2.76 & 3.08 & 3.54 & 4.80 & 7.0 & 16.0 & 30.0 & 61.0 \\
+% TABLE_II_ROWS_END
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Delay Scaling}
+Fig.~\ref{fig:delay} shows $T_{\min}$ against $N$. For RCA, $T_{\min}$ rose from 2.93 ns at $N=8$ to 13.92 ns at $N=64$, a factor of 4.75. A least-squares fit over the four widths gives 0.197 ns per bit, so the growth is close to linear, as predicted by (\ref{eq:rca}): the carry must traverse every bit position. The factor is below 8 because part of $T_{\min}$ at small widths is a fixed overhead (register delays and routing) that does not scale with $N$.
+
+The CLA was the only hand-written design with a clear delay gain, and only at $N=64$: 12.90 ns versus 13.92 ns for RCA, a reduction of 7.3\%. Its seed range (12.70--13.07 ns) lies entirely below that of RCA (13.50--14.30 ns). At the other widths the CLA was not faster: at $N=16$ it was 3.9\% slower (4.46 versus 4.29 ns, with separated seed ranges), and at $N=8$ and $N=32$ the differences are within seed variation (RCA at $N=32$ spans 6.28--7.52 ns), so no advantage can be claimed. This is consistent with the structure of the design: the carry inside each 4-bit block is produced by a two-level expression instead of a chain, but the block carries still ripple, so the delay still grows linearly, with a smaller slope (0.173 versus 0.197 ns per bit) that only pays off once enough blocks are chained.
+
+For CSELA, $T_{\min}$ was within seed variation of RCA at $N=8$, 32, and 64, and 4.9\% slower at $N=16$ (4.50 versus 4.29 ns); the least-squares slope was the same as RCA (0.197 ns per bit). Carry-select therefore showed no consistent delay improvement in these measurements. A possible reason is discussed together with the area results below.
+
+\begin{figure}[t]
+\centering
+\figplot{fig_delay}{45mm}
+\caption{Minimum clock period versus operand width.}
+\label{fig:delay}
+\end{figure}
+
+\subsection{Area Cost}
+Fig.~\ref{fig:area} shows the ALM count. At $N=64$ the CLA used 93 ALMs against 83 for RCA (+12.0\%); at $N=32$ the difference was +4.8\% and at $N=16$ +1.7\%. The additional logic is consistent with the extra product terms and the group generate/propagate signals of the lookahead blocks. CSELA used the same 83 ALMs as RCA at $N=64$ (42.0 versus 41.3 at $N=32$). This is unexpected, because a carry-select adder duplicates every block except the first and adds multiplexers, so its area should clearly exceed that of RCA. The post-mapping netlist was not inspected, so the cause was not verified. A plausible explanation is that the synthesis tool shared or merged the duplicated block logic, in which case the synthesized CSELA would no longer retain the intended carry-select structure; this is a hypothesis, not a measured result, and it also limits the conclusions that can be drawn about carry-select in this study. PLUS used the fewest ALMs at every width (61 at $N=64$).
+
+\begin{figure}[t]
+\centering
+\figplot{fig_area}{45mm}
+\caption{ALM count versus operand width.}
+\label{fig:area}
+\end{figure}
+
+\subsection{Delay--Area Trade-off}
+Fig.~\ref{fig:dap} plots the delay--area product (\ref{eq:dap}). PLUS had the lowest DAP at every width: 292.8 ns$\cdot$ALM at $N=64$ against 1155.4 (RCA), 1161.4 (CSELA), and 1199.7 (CLA), a factor of 3.9 to 4.1. The three hand-written designs stay close to each other: at $N=64$ the CLA's 7.3\% delay reduction is offset by its 12.0\% area increase, leaving its DAP 3.8\% above RCA, and at $N=32$ the three values lie within 3\% of each other (291.0--300.1). At $N=8$ and $N=16$ RCA and CSELA were lowest and the CLA was 10.3\% and 5.7\% above RCA. Using DAP as the criterion, no hand-written architecture became worthwhile within the tested widths. If delay alone is the criterion, the CLA becomes worthwhile at $N=64$, the largest width measured, so a crossover for the area--delay product, if it exists, lies at or beyond 64 bits.
+
+\begin{figure}[t]
+\centering
+\figplot{fig_adp}{45mm}
+\caption{Delay--area product versus operand width.}
+\label{fig:dap}
+\end{figure}
+
+\subsection{Effect of the FPGA Carry Chain}
+The PLUS design reached 4.80 ns at $N=64$ using 61 ALMs: 2.69 times faster than the fastest hand-written design (CLA, 12.90 ns) and 34.4\% smaller. Its minimum period grew by a factor of only 1.7 between $N=8$ and $N=64$ (0.036 ns per bit by least squares), compared with factors of 4.0 to 4.8 (0.173--0.197 ns per bit) for the hand-written designs. Its seed spread at $N=64$ is wide (4.32--5.32 ns), but even its slowest seed is 2.4 times faster than the fastest hand-written seed. The fitter's carry-chain usage was not inspected in this study, so the mechanism below is a hypothesis rather than a measured fact. A plausible explanation is that the dedicated carry logic of the device has a much lower per-bit delay than routing between look-up tables, which changes the relative merit of lookahead and select structures on an FPGA compared with gate-level circuits.
+
+\subsection{Evaluation of the Hypothesis}
+The hypothesis stated in Section~I was partly supported. Lookahead reduced the critical-path delay relative to ripple-carry only at the largest width, by 7.3\% at $N=64$ and outside the seed variation, at a cost of 12.0\% more ALMs. Carry-select showed no improvement, and at $N=16$ both CLA and CSELA were slower than RCA. By the delay--area product, none of the hand-written alternatives was better than ripple-carry in the tested range; the width beyond which the delay reduction justifies the area increase was therefore reached only for the delay criterion at $N=64$.
+
+\subsection{Threats to Validity}
+Results are specific to one FPGA family and one tool version; placement variation was reduced but not eliminated by averaging three seeds; registered I/O adds clock-to-output and setup time to every measurement equally; power consumption was not measured; and the synthesis tool may restructure hand-written logic, so the synthesized CSELA may differ from the intended carry-select structure; neither the post-mapping netlist nor the carry-chain usage of the PLUS adder was inspected. Because the 1.0~ns constraint cannot be met, the Timing Analyzer also reports negative setup slack and minimum-pulse-width violations; these reflect the deliberately aggressive constraint, not a functional failure, and only $T_{\min}$ is used.
+
+% ---------------- V. Conclusion ----------------
+\section{Conclusion and Future Work}
+This paper compared ripple-carry, carry-lookahead, and carry-select adders, and the tool-inferred adder, at 8 to 64 bits on a Cyclone~V FPGA. Over the tested widths, lookahead gave a measurable delay reduction only at 64 bits (7.3\%, at 12.0\% more ALMs), carry-select gave no consistent gain, and the adder inferred from the \texttt{+} operator was the fastest and smallest at every width, 2.7 times faster than the best hand-written design at 64 bits.
+
+In this study, the practical design rule that follows is to rely on the adder inferred by the toolchain unless a measured critical path demands otherwise, and to consider a hand-written lookahead structure only at widths of 64 bits or more and only where its extra area is acceptable. These findings apply to one device family and one tool version.
+
+Future work includes inspecting the post-mapping netlist and fitter reports to confirm how the CSELA and PLUS adders were implemented (and preserving the CSELA block structure if it was merged), implementing parallel-prefix adders such as Kogge--Stone~\cite{koggestone} and Brent--Kung~\cite{brentkung}, evaluating a standard-cell flow to compare with the FPGA results, estimating power, and pipelining the adder to study the latency--throughput trade-off.
+
+% ---------------- References ----------------
+\begin{thebibliography}{10}
+\bibitem{patterson} D. A. Patterson and J. L. Hennessy, \emph{Computer Organization and Design RISC-V Edition: The Hardware/Software Interface}, 2nd ed. Cambridge, MA, USA: Morgan Kaufmann, 2020. [Online]. Available: \url{https://shop.elsevier.com/books/catalog/isbn/9780128203316}
+\bibitem{harris} S. L. Harris and D. Harris, \emph{Digital Design and Computer Architecture: RISC-V Edition}. Cambridge, MA, USA: Morgan Kaufmann, 2021. [Online]. Available: \url{https://www.elsevier.com/books/catalog/isbn/9780128200643}
+\bibitem{weinberger} A. Weinberger and J. L. Smith, ``A logic for high-speed addition,'' in \emph{System Design of Digital Computers at the National Bureau of Standards: Methods for High-Speed Addition and Multiplication}, Nat. Bur. Stand. Circ. 591, Washington, DC, USA, 1958, pp. 3--12. [Online]. Available: \url{https://nvlpubs.nist.gov/nistpubs/Legacy/circ/nbscircular591.pdf}
+\bibitem{bedrij} O. J. Bedrij, ``Carry-select adder,'' \emph{IRE Trans. Electron. Comput.}, vol. EC-11, no. 3, pp. 340--346, Jun. 1962, doi: \href{https://doi.org/10.1109/IRETELC.1962.5407919}{10.1109/IRETELC.1962.5407919}.
+\bibitem{brentkung} R. P. Brent and H. T. Kung, ``A regular layout for parallel adders,'' \emph{IEEE Trans. Comput.}, vol. C-31, no. 3, pp. 260--264, Mar. 1982, doi: \href{https://doi.org/10.1109/TC.1982.1675982}{10.1109/TC.1982.1675982}. [Online]. Available: \url{https://maths-people.anu.edu.au/~brent/pd/rpb060.pdf}
+\bibitem{koggestone} P. M. Kogge and H. S. Stone, ``A parallel algorithm for the efficient solution of a general class of recurrence equations,'' \emph{IEEE Trans. Comput.}, vol. C-22, no. 8, pp. 786--793, Aug. 1973, doi: \href{https://doi.org/10.1109/TC.1973.5009159}{10.1109/TC.1973.5009159}.
+\bibitem{wested} N. H. E. Weste and D. M. Harris, \emph{CMOS VLSI Design: A Circuits and Systems Perspective}, 4th ed. Boston, MA, USA: Addison-Wesley, 2011.
+\bibitem{parhami} B. Parhami, \emph{Computer Arithmetic: Algorithms and Hardware Designs}, 2nd ed. New York, NY, USA: Oxford Univ. Press, 2010.
+\bibitem{zimmermann} R. Zimmermann, ``Binary adder architectures for cell-based VLSI and their synthesis,'' Ph.D. dissertation, Diss. ETH No.~12480, Swiss Fed. Inst. Technol. (ETH) Z\"urich, Z\"urich, Switzerland, 1997.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,1 @@
+Copy results.csv into results/ and the raw Quartus .fit.summary/.sta.summary files here.
